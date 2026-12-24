@@ -1,0 +1,193 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="PocketWarp">
+<title>PocketWarp</title><style>
+:root{--bg:#f1f0fa;--panel:#fff;--ink:#1e1a3c;--hot:#6b3df5;--line:#d9d6ee;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#17142b;--panel:#231f3f;--ink:#f1efff;--line:#3b3566}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px ui-rounded,-apple-system,sans-serif}
+body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:6px 12px}
+header,nav,.row{display:flex;gap:6px;align-items:center;padding:6px;flex-wrap:wrap}header b{flex:1}
+nav{flex-wrap:nowrap}nav button{flex:1;padding:4px;font-size:13px}.on{background:var(--hot);color:#fff}
+main{flex:1;position:relative;min-height:0}
+section{position:absolute;inset:0;overflow:auto;display:none}section.show{display:block}
+#code.show{display:block;overflow:hidden}#blocks{position:absolute;inset:0}
+.hide .blocklyToolboxDiv,.hide .blocklyFlyout,.hide .blocklyFlyoutScrollbar{display:none!important}
+#toggle{position:absolute;right:8px;top:8px;z-index:80}
+#stage{position:absolute;z-index:90;background:#fff;touch-action:none}
+#stage.full{left:0;right:0;top:0;height:min(75vw,55%)}
+#stage.mini{right:8px;bottom:64px;width:160px;height:120px;border:2px solid var(--hot)}
+#stage.off{visibility:hidden}
+#play{position:absolute;left:0;right:0;top:min(75vw,55%);bottom:0;overflow:auto}
+#pad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;touch-action:none}
+canvas#paint{width:100%;aspect-ratio:4/3;touch-action:none;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0/20px 20px}
+textarea{width:100%;height:45%;font:16px ui-monospace,monospace;-webkit-user-select:text;user-select:text}
+.list button{width:100%;text-align:left;margin-bottom:4px}
+</style></head><body>
+<header><b id="title">PocketWarp</b><button id="flag" aria-label="Green flag">🟢</button><button id="stop" aria-label="Stop">🔴</button><button id="mini">Preview</button></header>
+<main>
+<section id="code"><div id="blocks"></div><button id="toggle">Blocks</button></section>
+<section id="stageTab"><div id="play"><div id="pad"></div></div></section>
+<section id="sprites"><div class="row"><button data-a="new">Add sprite</button><button data-a="dup">Duplicate</button><button data-a="ren">Rename</button><button data-a="del">Delete</button></div><div class="row list" id="targets"></div><div class="row" id="info"></div></section>
+<section id="art"><div class="row"><select id="costumes"></select><button id="addC">Blank</button><label><button id="upC">Upload</button></label></div>
+<canvas id="paint" width="960" height="720"></canvas>
+<div class="row"><select id="tool"><option>Brush</option><option>Eraser</option><option>Line</option><option>Rectangle</option><option>Ellipse</option></select><input type="color" id="color" value="#6b3df5"><input type="range" id="size" min="2" max="80" value="12"><button id="undo">Undo</button><button id="saveC">Save costume</button></div>
+<div class="row"><button id="upS">Upload sound</button><span id="sounds"></span></div></section>
+<section id="ext"><div class="row" id="builtin"></div><div class="row"><button id="url">Load from URL</button><button id="gallery">Browse TurboWarp gallery</button></div><input id="find" placeholder="Search gallery" style="margin:6px"><div class="list row" id="gal"></div></section>
+<section id="js"><div class="row">Write an extension in JavaScript, then run it to get its blocks.</div><textarea id="src" spellcheck="false" autocapitalize="off">class MyExt {
+  getInfo() { return { id: 'myext', name: 'My JS', blocks: [
+    { opcode: 'run', blockType: 'reporter', text: 'eval [C]',
+      arguments: { C: { type: 'string', defaultValue: '1+1' } } } ] }; }
+  run(args) { return String(eval(args.C)); }
+}
+Scratch.extensions.register(new MyExt());</textarea><div class="row"><button id="runJS">Run extension</button></div></section>
+<section id="more"><div class="row"><button id="save">Save .sb3</button><button id="open">Open .sb3</button><button id="pack">Package as HTML</button><button id="reset">New project</button></div>
+<div class="row"><label>FPS <select id="fps"><option>30</option><option>60</option><option>120</option></select></label><label><input type="checkbox" id="turbo"> Turbo</label><label><input type="checkbox" id="interp"> Interpolation</label><label><input type="checkbox" id="limits"> Remove limits</label></div>
+<div class="row"><label>Stage <select id="dim"><option>480x360</option><option>640x360</option><option>360x480</option></select></label></div></section>
+<div id="stage" class="off"></div>
+</main>
+<nav id="nav"></nav><input type="file" id="file" hidden>
+<script src="https://cdn.jsdelivr.net/npm/@turbowarp/scaffolding@0.4.0/dist/scaffolding-min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scratch-blocks@1.1.6/blockly_compressed_vertical.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scratch-blocks@1.1.6/msg/messages.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scratch-blocks@1.1.6/msg/scratch_msgs.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scratch-blocks@1.1.6/blocks_compressed.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/scratch-blocks@1.1.6/blocks_compressed_vertical.js"></script>
+<script>
+const $=s=>document.querySelector(s), CDN='https://cdn.jsdelivr.net/npm/', TW='https://extensions.turbowarp.org/';
+const el=(t,text,fn)=>{const e=document.createElement(t);e.textContent=text;if(fn)e.onclick=fn;return e};
+const fail=e=>alert('That did not work: '+(e&&e.message||e));
+onunhandledrejection=e=>fail(e.reason);
+const sc=new Scaffolding.Scaffolding();sc.width=480;sc.height=360;sc.setup();sc.appendTo($('#stage'));
+const vm=sc.vm, st=sc.storage, assets={};
+st.addHelper({load:(t,id)=>Promise.resolve(assets[id]||null)});
+const sec=vm.extensionManager.securityManager;
+sec.getSandboxMode=u=>Promise.resolve(u.startsWith(TW)||u.startsWith('data:')?'unsandboxed':'iframe');
+sec.canLoadExtensionFromProject=u=>Promise.resolve(confirm('Load extension in this project?\n'+u.slice(0,100)));
+vm.setCompilerOptions({enabled:true});
+
+function asset(type,fmt,bytes){const a=st.createAsset(type,fmt,bytes,null,true);assets[a.assetId]=a;return a}
+const meta=(a,name)=>({name,asset:a,assetId:a.assetId,dataFormat:a.dataFormat,md5ext:a.assetId+'.'+a.dataFormat,md5:a.assetId+'.'+a.dataFormat});
+function svg(body,w,h,name){const a=asset(st.AssetType.ImageVector,'svg',new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`));const m=meta(a,name);delete m.asset;return{...m,rotationCenterX:w/2,rotationCenterY:h/2}}
+const blank=()=>({isStage:false,name:'Sprite',variables:{},lists:{},broadcasts:{},blocks:{},comments:{},currentCostume:0,costumes:[svg('<circle cx="40" cy="40" r="36" fill="#6b3df5"/><circle cx="28" cy="32" r="6" fill="#fff"/><circle cx="52" cy="32" r="6" fill="#fff"/>',80,80,'dot')],sounds:[],volume:100,visible:true,x:0,y:0,size:100,direction:90,draggable:false,rotationStyle:'all around',layerOrder:1});
+const fresh=()=>JSON.stringify({targets:[{...blank(),isStage:true,name:'Stage',layerOrder:0,costumes:[svg('<rect width="480" height="360" fill="#fff"/>',480,360,'backdrop1')]},blank()],monitors:[],extensions:[],meta:{semver:'3.0.0'}});
+
+/* ---- blocks ---- */
+let ws;
+const others=()=>vm.runtime.targets.filter(t=>t.isOriginal&&!t.isStage&&t!==vm.editingTarget).map(t=>[t.getName(),t.getName()]);
+const names=(list,d)=>()=>{const o=(list()||[]).map(c=>[c.name,c.name]);return o.length?o:[[d,d]]};
+function menu(op,field,colour,opts){Blockly.Blocks[op]={init(){this.jsonInit({message0:'%1',args0:[{type:'field_dropdown',name:field,options:opts}],output:'String',outputShape:Blockly.OUTPUT_SHAPE_ROUND,colour})}}}
+const T=()=>vm.editingTarget;
+menu('looks_costume','COSTUME','#9966FF',names(()=>T()&&T().getCostumes(),'dot'));
+menu('looks_backdrops','BACKDROP','#9966FF',names(()=>vm.runtime.getTargetForStage()?.getCostumes(),'backdrop1'));
+menu('sound_sounds_menu','SOUND_MENU','#CF63CF',names(()=>T()&&T().getSounds(),'none'));
+const spr=(...x)=>()=>[...x,...(vm.editingTarget?others():[])];
+menu('motion_goto_menu','TO','#4C97FF',spr(['random position','_random_'],['mouse-pointer','_mouse_']));
+menu('motion_glideto_menu','TO','#4C97FF',spr(['random position','_random_'],['mouse-pointer','_mouse_']));
+menu('motion_pointtowards_menu','TOWARDS','#4C97FF',spr(['mouse-pointer','_mouse_'],['random direction','_random_']));
+menu('control_create_clone_of_menu','CLONE_OPTION','#FFAB19',spr(['myself','_myself_']));
+menu('sensing_touchingobjectmenu','TOUCHINGOBJECTMENU','#5CB1D6',spr(['mouse-pointer','_mouse_'],['edge','_edge_']));
+menu('sensing_distancetomenu','DISTANCETOMENU','#5CB1D6',spr(['mouse-pointer','_mouse_']));
+/* entry: opcode INPUT=default ; #=number, $=text, @=menu shadow, ^=colour */
+const CATS=[['Motion','#4C97FF','motion_movesteps STEPS#10;motion_turnright DEGREES#15;motion_turnleft DEGREES#15;motion_goto TO@motion_goto_menu;motion_gotoxy X#0 Y#0;motion_glidesecstoxy SECS#1 X#0 Y#0;motion_glideto SECS#1 TO@motion_glideto_menu;motion_pointindirection DIRECTION#90;motion_pointtowards TOWARDS@motion_pointtowards_menu;motion_changexby DX#10;motion_setx X#0;motion_changeyby DY#10;motion_sety Y#0;motion_ifonedgebounce;motion_setrotationstyle;motion_xposition;motion_yposition;motion_direction'],
+['Looks','#9966FF','looks_sayforsecs MESSAGE$Hello! SECS#2;looks_say MESSAGE$Hello!;looks_thinkforsecs MESSAGE$Hmm SECS#2;looks_switchcostumeto COSTUME@looks_costume;looks_nextcostume;looks_switchbackdropto BACKDROP@looks_backdrops;looks_nextbackdrop;looks_changesizeby CHANGE#10;looks_setsizeto SIZE#100;looks_changeeffectby CHANGE#25;looks_seteffectto VALUE#0;looks_cleargraphiceffects;looks_show;looks_hide;looks_gotofrontback;looks_size;looks_costumenumbername'],
+['Sound','#CF63CF','sound_playuntildone SOUND_MENU@sound_sounds_menu;sound_play SOUND_MENU@sound_sounds_menu;sound_stopallsounds;sound_changevolumeby VOLUME#-10;sound_setvolumeto VOLUME#100;sound_volume'],
+['Events','#FFBF00','event_whenflagclicked;event_whenkeypressed;event_whenthisspriteclicked;event_whenbroadcastreceived;event_broadcast BROADCAST_INPUT@event_broadcast_menu;event_broadcastandwait BROADCAST_INPUT@event_broadcast_menu'],
+['Control','#FFAB19','control_wait DURATION#1;control_repeat TIMES#10;control_forever;control_if;control_if_else;control_wait_until;control_repeat_until;control_while;control_stop;control_start_as_clone;control_create_clone_of CLONE_OPTION@control_create_clone_of_menu;control_delete_this_clone'],
+['Sensing','#5CB1D6','sensing_touchingobject TOUCHINGOBJECTMENU@sensing_touchingobjectmenu;sensing_touchingcolor COLOR^;sensing_distanceto DISTANCETOMENU@sensing_distancetomenu;sensing_askandwait QUESTION$Name?;sensing_answer;sensing_keypressed KEY_OPTION@sensing_keyoptions;sensing_mousedown;sensing_mousex;sensing_mousey;sensing_loudness;sensing_timer;sensing_resettimer;sensing_dayssince2000'],
+['Operators','#59C059','operator_add NUM1# NUM2#;operator_subtract NUM1# NUM2#;operator_multiply NUM1# NUM2#;operator_divide NUM1# NUM2#;operator_random FROM#1 TO#10;operator_gt OPERAND1$ OPERAND2$50;operator_lt OPERAND1$ OPERAND2$50;operator_equals OPERAND1$ OPERAND2$50;operator_and;operator_or;operator_not;operator_join STRING1$apple STRING2$banana;operator_letter_of LETTER#1 STRING$apple;operator_length STRING$apple;operator_contains STRING1$apple STRING2$a;operator_mod NUM1# NUM2#;operator_round NUM#;operator_mathop NUM#']];
+function arg(s){const [,n,k,v]=s.match(/^(\w+?)([#$@^])(.*)$/);const [type,f]={'#':['math_number','NUM'],'$':['text','TEXT'],'^':['colour_picker','COLOUR']}[k]||[v];return`<value name="${n}"><shadow type="${type}">${f&&k!=='^'?`<field name="${f}">${v}</field>`:''}</shadow></value>`}
+function toolbox(){const cat=c=>c.map(([n,col,list])=>`<category name="${n}" colour="${col}" secondaryColour="${col}">${list.split(';').map(b=>{const[o,...a]=b.split(' ');return`<block type="${o}">${a.map(arg).join('')}</block>`}).join('')}</category>`).join('');
+const ext=vm.editingTarget?vm.runtime.getBlocksXML(vm.editingTarget).map(x=>x.xml).join(''):'';
+return`<xml>${cat(CATS)}<category name="Variables" colour="#FF8C1A" secondaryColour="#DB6E00" custom="VARIABLE"></category><category name="My Blocks" colour="#FF6680" secondaryColour="#FF4D6A" custom="PROCEDURE"></category>${ext}</xml>`}
+Blockly.prompt=(msg,def,cb)=>{const v=prompt(msg,def);if(v)cb(v,[],{scope:'global',isCloud:false})};
+Blockly.Procedures.externalProcedureDefCallback=(m,cb)=>{const n=prompt('Block name');if(!n)return cb();m.setAttribute('proccode',n.replace(/%/g,''));cb(m)};
+function inject(){if(ws){Blockly.svgResize(ws);return}
+Blockly.VerticalFlyout.prototype.DEFAULT_WIDTH=190;
+ws=Blockly.inject('blocks',{media:CDN+'scratch-blocks@1.1.6/media/',toolbox:toolbox(),zoom:{controls:true,wheel:true,pinch:true,startScale:.6},move:{scrollbars:true,drag:true},colours:{fieldShadow:'rgba(255,255,255,.3)'}});
+ws.getFlyout().getWorkspace().addChangeListener(vm.flyoutBlockListener);
+ws.getFlyout().getWorkspace().addChangeListener(vm.monitorBlockListener);
+ws.addChangeListener(vm.blockListener);vm.emitWorkspaceUpdate()}
+vm.on('workspaceUpdate',d=>{if(!ws)return;ws.removeChangeListener(vm.blockListener);ws.updateToolbox(toolbox());Blockly.Xml.clearWorkspaceAndLoadFromXml(Blockly.Xml.textToDom(d.xml),ws);ws.clearUndo();setTimeout(()=>ws.addChangeListener(vm.blockListener))});
+function define(info){Blockly.defineBlocksWithJsonArray([...(info.menus||[]),...(info.blocks||[])].map(b=>b.json).filter(Boolean));if(ws)ws.updateToolbox(toolbox())}
+vm.on('EXTENSION_ADDED',define);vm.on('BLOCKSINFO_UPDATE',define);
+vm.on('SCRIPT_GLOW_ON',d=>{try{ws?.glowStack(d.id,true)}catch{}});
+vm.on('SCRIPT_GLOW_OFF',d=>{try{ws?.glowStack(d.id,false)}catch{}});
+vm.on('VISUAL_REPORT',d=>ws?.reportValue(d.id,d.value));
+$('#toggle').onclick=()=>$('#code').classList.toggle('hide');
+
+/* ---- tabs and stage ---- */
+let tab='code',preview=true;
+function show(id){tab=id;document.querySelectorAll('section').forEach(s=>s.classList.toggle('show',s.id===id));
+[...$('#nav').children].forEach(b=>b.classList.toggle('on',b.dataset.id===id));
+$('#stage').className=id==='stageTab'?'full':id==='code'&&preview?'mini':'off';
+requestAnimationFrame(()=>{sc.relayout();if(id==='code')inject();if(id==='art')loadArt()})}
+for(const [id,n] of [['code','Code'],['stageTab','Stage'],['sprites','Sprites'],['art','Art'],['ext','Add-ons'],['js','JS'],['more','File']]){const b=el('button',n,()=>show(id));b.dataset.id=id;$('#nav').append(b)}
+$('#mini').onclick=()=>{preview=!preview;show(tab)};
+$('#flag').onclick=()=>{vm.start();sc.greenFlag()};$('#stop').onclick=()=>sc.stopAll();
+addEventListener('resize',()=>{sc.relayout();if(ws)Blockly.svgResize(ws)});
+for(const [label,key] of [['A','a'],['↑','ArrowUp'],['B','b'],['Space',' '],['←','ArrowLeft'],['↓','ArrowDown'],['→','ArrowRight'],['Enter','Enter']]){const b=el('button',label);const send=d=>vm.postIOData('keyboard',{key,isDown:d});b.onpointerdown=()=>send(true);b.onpointerup=b.onpointercancel=b.onpointerleave=()=>send(false);$('#pad').append(b)}
+
+/* ---- sprites ---- */
+function render(){const t=vm.editingTarget;if(!t)return;$('#targets').replaceChildren(...vm.runtime.targets.filter(x=>x.isOriginal).map(x=>{const b=el('button',x.getName(),()=>vm.setEditingTarget(x.id));if(x===t)b.className='on';return b}));
+$('#info').replaceChildren(...(t.isStage?[]:['x','y','size','direction'].map(k=>{const l=el('label',k+' '),i=document.createElement('input');i.type='number';i.style.width='80px';i.value=Math.round(t[k]);i.onchange=()=>vm.postSpriteInfo({[k]:+i.value});l.append(i);return l}).concat(el('button',t.visible?'Hide':'Show',()=>{vm.postSpriteInfo({visible:!t.visible});render()}))))}
+vm.on('targetsUpdate',()=>{if(!document.activeElement.matches('input'))render()});
+$('#sprites').onclick=async e=>{const a=e.target.dataset.a,t=vm.editingTarget;if(!a)return;
+if(a==='new')await vm.addSprite(JSON.stringify(blank()));else if(t.isStage)return alert('Pick a sprite first');
+else if(a==='dup')await vm.duplicateSprite(t.id);else if(a==='ren'){const n=prompt('New name',t.getName());if(n)vm.renameSprite(t.id,n)}else if(confirm('Delete '+t.getName()+'?'))vm.deleteSprite(t.id);render();changed()};
+
+/* ---- files ---- */
+function pick(accept,fn){const f=$('#file');f.accept=accept;f.value='';f.onchange=()=>fn(f.files[0]).catch(fail);f.click()}
+async function give(blob,name){const f=new File([blob],name,{type:blob.type});if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});const a=el('a','');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+
+/* ---- art and sound ---- */
+const cv=$('#paint'),g=cv.getContext('2d');let undo=[],start,snap;
+function loadArt(){const t=vm.editingTarget,list=t.getCostumes(),i=t.currentCostume,c=list[i];$('#costumes').replaceChildren(...list.map((x,n)=>new Option(x.name,n,false,n===i)));
+$('#sounds').textContent=t.getSounds().map(s=>s.name).join(', ');
+const img=new Image();img.onload=()=>{const k=2/(c.bitmapResolution||1);g.clearRect(0,0,960,720);g.drawImage(img,480-c.rotationCenterX*k,360-c.rotationCenterY*k,img.width*k,img.height*k);undo=[]};img.src=c.asset.encodeDataURI()}
+$('#costumes').onchange=e=>{vm.editingTarget.setCostume(+e.target.value);loadArt();changed()};
+const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*960/r.width,(e.clientY-r.top)*720/r.height]};
+function draw(e){const[x,y]=pos(e),m=$('#tool').value,[a,b]=start;if(!['Brush','Eraser'].includes(m))g.putImageData(snap,0,0);
+g.globalCompositeOperation=m==='Eraser'?'destination-out':'source-over';g.strokeStyle=$('#color').value;g.lineWidth=+$('#size').value;g.lineCap=g.lineJoin='round';g.beginPath();
+if(m==='Rectangle')g.rect(a,b,x-a,y-b);else if(m==='Ellipse')g.ellipse((a+x)/2,(b+y)/2,Math.abs(x-a)/2,Math.abs(y-b)/2,0,0,7);else{g.moveTo(a,b);g.lineTo(x,y)}g.stroke();if(['Brush','Eraser'].includes(m))start=[x,y]}
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);snap=g.getImageData(0,0,960,720);undo.push(snap);if(undo.length>10)undo.shift();start=pos(e);draw(e)};
+cv.onpointermove=e=>{if(start)draw(e)};cv.onpointerup=cv.onpointercancel=()=>start=null;
+$('#undo').onclick=()=>{const u=undo.pop();if(u)g.putImageData(u,0,0)};
+$('#saveC').onclick=()=>{vm.updateBitmap(vm.editingTarget.currentCostume,g.getImageData(0,0,960,720),480,360,2);changed();alert('Costume saved')};
+async function addImage(src,name){const c=document.createElement('canvas'),w=c.width=src.width,h=c.height=src.height;c.getContext('2d').drawImage(src,0,0);const bytes=new Uint8Array(await(await new Promise(r=>c.toBlob(r))).arrayBuffer());
+await vm.addCostume(...(m=>[m.md5ext,{...m,bitmapResolution:2,rotationCenterX:w/2,rotationCenterY:h/2}])(meta(asset(st.AssetType.ImageBitmap,'png',bytes),name)),vm.editingTarget.id);loadArt();changed()}
+$('#addC').onclick=()=>{const c=document.createElement('canvas');c.width=c.height=2;addImage(c,'blank').catch(fail)};
+$('#upC').onclick=()=>pick('image/*',async f=>{const i=await createImageBitmap(f),k=Math.min(1,960/i.width,720/i.height),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);await addImage(c,f.name.replace(/\.\w+$/,''))});
+$('#upS').onclick=()=>pick('.mp3,.wav',async f=>{const fmt=/wav$/i.test(f.name)?'wav':'mp3';const m=meta(asset(st.AssetType.Sound,fmt,new Uint8Array(await f.arrayBuffer())),f.name.replace(/\.\w+$/,''));await vm.addSound(m,vm.editingTarget.id);loadArt();changed()});
+
+/* ---- extensions ---- */
+const load=u=>vm.extensionManager.loadExtensionURL(u).then(()=>{changed();show('code')}).catch(fail);
+for(const [id,n] of [['pen','Pen'],['music','Music'],['text2speech','Speech'],['translate','Translate'],['videoSensing','Video'],['makeymakey','Makey Makey']])$('#builtin').append(el('button',n,()=>load(id)));
+$('#url').onclick=()=>{const u=prompt('Extension URL (.js)');if(u)load(u)};
+let gal=[];const list=()=>{const q=$('#find').value.toLowerCase();$('#gal').replaceChildren(...gal.filter(x=>(x.name+x.description).toLowerCase().includes(q)).map(x=>el('button',x.name+': '+x.description,()=>load(TW+x.slug+'.js'))))};
+$('#gallery').onclick=async()=>{gal=(await(await fetch(TW+'generated-metadata/extensions-v0.json')).json()).extensions;list()};$('#find').oninput=list;
+$('#runJS').onclick=()=>load('data:text/javascript,'+encodeURIComponent($('#src').value));
+
+/* ---- project, autosave, packager ---- */
+const db=new Promise((ok,no)=>{const r=indexedDB.open('pocketwarp',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const idb=async(mode,fn)=>{const s=(await db).transaction('p',mode).objectStore('p');return new Promise(ok=>{const r=fn(s);r.onsuccess=()=>ok(r.result)})};
+let timer,ready=false;
+const autosave=async()=>{const b=await(await vm.saveProjectSb3()).arrayBuffer();await idb('readwrite',s=>s.put(b,'last'))};
+function changed(){if(!ready)return;clearTimeout(timer);timer=setTimeout(autosave,1500)}
+vm.on('PROJECT_CHANGED',changed);
+addEventListener('visibilitychange',()=>{if(document.hidden&&ready)autosave()});
+async function open(data){ready=false;sc.stopAll();await sc.loadProject(data);vm.start();render();ready=true;show(tab)}
+$('#save').onclick=async()=>give(await vm.saveProjectSb3(),'project.sb3');
+$('#open').onclick=()=>pick('',async f=>{await open(await f.arrayBuffer());changed()});
+$('#reset').onclick=async()=>{if(confirm('Replace this project? Save a copy first if you want to keep it.')){await open(fresh());changed()}};
+$('#pack').onclick=async()=>{const url=await new Promise(async r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(await vm.saveProjectSb3())});const[w,h]=$('#dim').value.split('x');const end='</scr'+'ipt>';
+give(new Blob([`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#000"><div id="s" style="width:100vw;height:90dvh"></div><button id="go" style="width:100%;height:10dvh">Start</button><script src="${CDN}@turbowarp/scaffolding@0.4.0/dist/scaffolding-min.js">${end}<script>const s=new Scaffolding.Scaffolding();s.width=${w};s.height=${h};s.setup();s.appendTo(document.getElementById('s'));fetch("${url}").then(r=>r.arrayBuffer()).then(d=>s.loadProject(d)).then(()=>{go.onclick=()=>{s.start();s.greenFlag()}})${end}`],{type:'text/html'}),'game.html')};
+$('#fps').onchange=e=>vm.setFramerate(+e.target.value);
+$('#turbo').onchange=e=>vm.setTurboMode(e.target.checked);
+$('#interp').onchange=e=>vm.setInterpolation(e.target.checked);
+$('#limits').onchange=e=>{const on=e.target.checked;vm.setRuntimeOptions({maxClones:on?Infinity:300,fencing:!on,miscLimits:!on})};
+$('#dim').onchange=e=>{const[w,h]=e.target.value.split('x').map(Number);vm.setStageSize(w,h)};
+show('code');
+idb('readonly',s=>s.get('last')).catch(()=>null).then(d=>open(d||fresh()).catch(()=>open(fresh()))).catch(fail);
+</script></body></html>
